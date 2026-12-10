@@ -22,3 +22,76 @@ class DataProcessor:
         if isinstance(self.currency_rates, pd.DataFrame):
             print('load_currency_rates - Успешно загружен DataFrame с курсом валюты')
         return self.currency_rates
+
+    def preprocess_data(self, filter_revenue=True, remove_duplicates=True):
+        if self.data is None or self.currency_rates is None:
+            raise RuntimeError('Сначала загрузите оба файла.')
+
+        df = self.data.copy()
+        rates = self.currency_rates.copy()
+        rates['data'] = pd.to_datetime(rates['data']).dt.normalize()
+        df['created_dt_msk'] = pd.to_datetime(
+            df['created_dt_msk']).dt.normalize()
+        df['created_ts_msk'] = pd.to_datetime(df['created_ts_msk'])
+
+        df[['created_dt_msk', 'currency_code', 'revenue']] = (
+            df[['created_dt_msk', 'currency_code', 'revenue']].apply(lambda row: self.converter(row, rates), axis=1))
+
+        if not df['currency_code'].eq('rub').all():
+            raise ValueError(
+                'После конвертации остались валюты, отличные от RUB.')
+
+        df = df.rename(columns={'revenue': 'revenue_rub'})
+        df = df.drop(columns='currency_code')
+        print('preprocess_data - валюта в данных приведена к рублям ')
+
+        for column in ['order_id', 'event_id']:
+            df[column] = df[column].astype('object')
+
+        print('preprocess_data - типы данных столбцов order_id и event_id приведены к object ')
+
+        df['tickets_count'] = pd.to_numeric(
+            df['tickets_count'], errors='raise').astype('int8')
+        df['days_since_prev'] = pd.to_numeric(
+            df['days_since_prev'], errors='coerce')
+        print(
+            'preprocess_data - столбцы tickets_count и days_since_prev приведены к int-8 ')
+        for column in ['service_name', 'region_name', 'city_name']:
+            df[column] = (
+                df[column].astype('string').str.casefold().str.strip()
+                .str.replace(r'\s+', '_', regex=True)
+                .str.replace(r'_+', '_', regex=True)
+            )
+
+        print('preprocess_data - проведена нормализация столбцов service_name, region_name, city_name')
+
+        if filter_revenue:
+            q99 = df['revenue_rub'].quantile(0.99)
+            df = df.loc[df['revenue_rub'].gt(
+                0) & df['revenue_rub'].le(q99)].copy()
+            print('preprocess_data -  фильтрация выбросов в столбце revenue_rub ')
+
+
+        if remove_duplicates:
+            content_columns = ['user_id', 'created_ts_msk', 'device_type_canonical',
+                               'service_name', 'event_id', 'revenue_rub',]
+            df = df.drop_duplicates(subset=content_columns, keep='first')
+            print('preprocess_data - удалены дубликаты заказов пользователей')
+        self.data = df.reset_index(drop=True)
+
+        print('preprocess_data -  ****** Предобработка данных завершена ********')
+
+        return self.data
+
+    @staticmethod
+    def converter(row, rates):
+        if row['currency_code'] != 'kzt':
+            return row
+
+        kurs_row = rates.loc[rates['data'] == row['created_dt_msk']]
+        kurs_row = kurs_row.iloc[0]
+        row['revenue'] = (
+                row['revenue'] * kurs_row['curs'] / kurs_row['nominal'])
+        row['currency_code'] = 'rub'
+
+        return row
