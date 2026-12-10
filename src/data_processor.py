@@ -83,6 +83,35 @@ class DataProcessor:
 
         return self.data
 
+    def create_user_profile(self, filter_order_count = True):
+        if self.data is None:
+            raise RuntimeError(
+                'Сначала вызовите load_data() и preprocess_data().')
+
+        self.user_profile = (
+            self.data.sort_values('created_ts_msk').groupby('user_id').agg(
+                first_order_date=('created_ts_msk', 'min'),
+                last_order_date=('created_ts_msk', 'max'),
+                first_device=('device_type_canonical', 'first'),
+                first_region=('region_name', 'first'),
+                first_genre=('event_type_main', 'first'),
+                orders_count=('order_id', 'nunique'),
+                avg_revenue=('revenue_rub', 'mean'),
+                avg_days_between_orders=('days_since_prev', 'mean'),
+            ).reset_index())
+        print('create_user_profile - собран профиль пользователя')
+
+        self.user_profile['is_two'] = (
+            self.user_profile['orders_count'].ge(2).astype('int8'))
+
+        print('create_user_profile -  добавлен признак более двух заказов')
+        if filter_order_count:
+            self.user_profile = self.user_profile.loc[self.user_profile['orders_count'] < 9987].copy()
+            self.user_profile = self.user_profile.loc[
+                (self.user_profile['orders_count'] <= self.user_profile['orders_count'].quantile(0.99))].copy()
+            print('create_user_profile - очищены выбросы в профилях пользователей')
+        return self.user_profile
+
     @staticmethod
     def converter(row, rates):
         if row['currency_code'] != 'kzt':
