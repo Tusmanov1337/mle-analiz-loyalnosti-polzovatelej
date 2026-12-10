@@ -112,6 +112,20 @@ class DataProcessor:
             print('create_user_profile - очищены выбросы в профилях пользователей')
         return self.user_profile
 
+
+    def calculate_retention(self):
+        segments = ['first_device', 'first_region', 'first_genre']
+        retention_results = {}
+        for segment in segments:
+            retention_results[segment] = self.calculate_retention_per_segment(self.user_profile, segment)
+
+        self.retention_results = retention_results
+        self.retention_results['first_region'] = self.retention_results['first_region'].nlargest(10, 'users_count')
+        print('calculate_retention - создан словарь с результатами расчета удержания')
+
+
+
+
     @staticmethod
     def converter(row, rates):
         if row['currency_code'] != 'kzt':
@@ -124,3 +138,16 @@ class DataProcessor:
         row['currency_code'] = 'rub'
 
         return row
+
+    @staticmethod
+    def calculate_retention_per_segment(df, segment):
+        stats = (df.groupby(segment, dropna=False).agg(
+            users_count=('user_id', 'nunique'),
+            one_order_users=('is_two', lambda x: (x == 0).sum()),
+            repeat_users=('is_two', lambda x: (x == 1).sum())).reset_index())
+        stats['one_order_pct'] = (
+                stats['one_order_users'] / stats['users_count'] * 100).round(2)
+        stats['repeat_pct'] = (stats['repeat_users'] /
+                               stats['users_count'] * 100).round(2)
+        stats.insert(0, 'segment', segment)
+        return stats
