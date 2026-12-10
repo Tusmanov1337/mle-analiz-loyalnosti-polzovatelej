@@ -200,6 +200,29 @@ class DataProcessor:
 
         print('calculate_segment_correlations - рассчитаны корреляции для сегментов')
 
+    def get_report(self):
+        print('\n')
+        print('ОТЧЁТ ПО АНАЛИЗУ')
+        print('=' * 60)
+        print('\n1. Максимальное удержание по сегментам наблюдается:')
+        for segment, df in self.retention_results.items():
+            max_row = df.loc[df['repeat_pct'].idxmax()]
+            print(f'{segment}: {max_row[segment]} — {max_row["repeat_pct"]:.2f}%')
+        print('\n2. Проверка гипотезы 1:')
+        print(self.hypothis_1_result)
+        print('\n3. Проверка гипотезы 2:')
+        print(self.hypothis_2_result)
+        print('\n4. Максимальная корреляция с количеством заказов наблюдается с:')
+        max_corr = self.orders_corr.iloc[0]
+        print(f'{max_corr.name}: {max_corr.iloc[0]:.2f}')
+
+        print('\n5. Топ-3 признака по корреляции для каждого сегмента, разбитых по количеству заказов пользователей:')
+        for segment, corr_df in self.segment_corr.items():
+            print(f'\n{segment}:')
+            top_features = corr_df.head(3)
+            for feature, row in top_features.iterrows():
+                print(f'  {feature}: {row.iloc[0]:.4f}')
+        print('\n' + '=' * 60)
 
     @staticmethod
     def converter(row, rates):
