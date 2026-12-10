@@ -152,6 +152,54 @@ class DataProcessor:
         print('check_region_hypothes - Гипотеза про регионы обработана')
         return self.hypothis_2_result
 
+    def calculate_segment_correlations(self, target='orders_count'):
+        df = self.user_profile.copy()
+        date_cols = ['first_order_date', 'last_order_date']
+        for col in date_cols:
+            df[col] = (df[col] - df[col].min()).dt.days
+        features = [   
+            'first_order_date',
+            'last_order_date',
+            'first_device',
+            'first_region',
+            'first_genre',
+            'avg_revenue',
+            'avg_days_between_orders',
+            target
+            ]
+
+        interval_cols = [
+            'first_order_date',
+            'last_order_date',
+            'avg_revenue',
+            'avg_days_between_orders',
+            target
+        ]
+
+        self.corr_matrix = df[features].phik_matrix(interval_cols=interval_cols)
+        self.orders_corr = (self.corr_matrix[[target]].drop(index=target).sort_values(target, ascending=False))
+
+        print('calculate_segment_correlations - расчитана матрица корелляции')
+        segments = {
+        '1 заказ': df[target] == 1,
+        '2 заказа': df[target] == 2,
+        '3-4 заказа': df[target].between(3, 4),
+        '5 и более заказов': df[target] >= 5
+        }
+
+        segment_features = [col for col in features if col != target]
+        segment_interval_cols = [col for col in interval_cols if col != target]
+
+        self.segment_corr = {}
+
+        for segment_name, seg_mask in segments.items():
+            seg_df = df.copy()
+            seg_df['segment'] = seg_mask.loc[seg_df.index].astype(int)
+            corr = seg_df[['segment'] + segment_features].phik_matrix(interval_cols=segment_interval_cols)
+            self.segment_corr[segment_name] = (corr[['segment']].drop(index='segment').sort_values('segment', ascending=False))
+
+        print('calculate_segment_correlations - рассчитаны корреляции для сегментов')
+
 
     @staticmethod
     def converter(row, rates):
