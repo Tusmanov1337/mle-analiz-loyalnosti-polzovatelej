@@ -123,7 +123,34 @@ class DataProcessor:
         self.retention_results['first_region'] = self.retention_results['first_region'].nlargest(10, 'users_count')
         print('calculate_retention - создан словарь с результатами расчета удержания')
 
+    def check_sport_hypothes(self, comparisons=None, activity_segment=None, top_n=10):
+        hypothes = 'Гипотеза 1 - клиенты спортивных мерояприятий возвращаются чаще, чем посетители концертов'
+        genre_df = self.retention_results['first_genre']
+        concert_retention = genre_df.loc[genre_df['first_genre']
+                                         == 'концерты', 'repeat_pct'].item()
+        sport_retention = genre_df.loc[genre_df['first_genre']
+                                       == 'спорт', 'repeat_pct'].item()
+        if sport_retention > concert_retention:
+            self.hypothis_1_result = hypothes + \
+                                     f' правдива: поситители спортивных мероприятий чаще совершают повторный заказ {sport_retention} против {concert_retention}'
+        else:
+            self.hypothis_1_result = hypothes + \
+                                     f' не подверждается: поситители концертов чаще совершают повторный заказ {concert_retention} против {sport_retention}'
+        print('check_sport_hypothes - Гипотеза про спортивные мероприятия обработана')
+        return self.hypothis_1_result
 
+    def check_region_hypothes(self):
+        hypothes = 'Гипотеза 2 — в регионах, где больше всего пользователей посещают мероприятия, выше доля повторных заказов'
+        region_df = self.retention_results['first_region'].sort_values('repeat_pct', ascending=False)
+        top_users_regions = set(region_df.nlargest(3, 'users_count')['first_region'])
+        top_repeat_regions = region_df.head(3)['first_region'].tolist()
+        if top_users_regions == set(top_repeat_regions):
+            self.hypothis_2_result = 'Гипотеза 2 — в регионах, где больше всего пользователей посещают мероприятия, выше доля повторных заказов' + ' подтверждается'
+        else:
+            regions = ', '.join(top_repeat_regions)
+            self.hypothis_2_result = 'Гипотеза 2 — в регионах, где больше всего пользователей посещают мероприятия, выше доля повторных заказов' + ' не подверждается'
+        print('check_region_hypothes - Гипотеза про регионы обработана')
+        return self.hypothis_2_result
 
 
     @staticmethod
